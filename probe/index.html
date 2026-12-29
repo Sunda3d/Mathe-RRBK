@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Probe</title>
+<style>
+  html,body{height:100%;margin:0}
+  body{font:17px/1.5 system-ui,sans-serif;color:#1d2433}
+  #hinweis{margin:3rem auto;max-width:34rem;padding:0 1.2rem}
+  iframe{display:block;width:100%;height:100%;border:0}
+</style>
+</head>
+<body>
+<p id="hinweis">Die Seite wird geöffnet …</p>
+<script>
+// Probe für die Ablage der Schülerfassung: Die Seite liegt verschlüsselt daneben (AES-GCM, erst 12 Byte
+// Startwert, dann der Geheimtext). Der Schlüssel steht im Link hinter dem # und verlässt den Browser nicht.
+(async () => {
+  const hinweis = document.getElementById('hinweis');
+  const sagen = (text) => { hinweis.textContent = text; };
+  try {
+    const key = location.hash.slice(1);
+    if (!key) return sagen('Diese Adresse allein zeigt nichts. Öffne den vollständigen Link, den du im Kurs bekommen hast.');
+    if (!window.crypto || !crypto.subtle) return sagen('Dieser Browser kann die Seite nicht öffnen. Bitte einen aktuellen Browser nehmen.');
+    const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    const answer = await fetch('seite.bin', { cache: 'no-store' });
+    if (!answer.ok) return sagen('Die Seite ist gerade nicht erreichbar. Bitte später noch einmal versuchen.');
+    const bytes = new Uint8Array(await answer.arrayBuffer());
+    const cryptoKey = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, cryptoKey, bytes.slice(12));
+    const frame = document.createElement('iframe');
+    frame.setAttribute('sandbox', '');
+    frame.title = 'Seite';
+    frame.srcdoc = new TextDecoder().decode(plain);
+    hinweis.replaceWith(frame);
+  } catch {
+    sagen('Der Link passt nicht zu dieser Seite. Bitte den Link aus dem Kurs vollständig öffnen.');
+  }
+})();
+</script>
+</body>
+</html>
